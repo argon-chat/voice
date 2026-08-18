@@ -1,0 +1,51 @@
+[package]
+name = "argon-voice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Thin C-ABI facade over the LiveKit Rust SDK for the Argon MAUI app"
+publish = false
+
+[lib]
+name = "argon_voice"
+# cdylib -> libargon_voice.so for Android. rlib is only here so `cargo check` and
+# `cargo test` on the host still work.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["tls-native-roots"]
+
+# Trust the device's CA store. Correct if the SFU is behind a private/internal CA.
+# Reads /system/etc/security/cacerts, which has been known to come up empty on some
+# Android 14+ images where the roots live in the Conscrypt APEX.
+tls-native-roots = ["livekit/rustls-tls-native-roots"]
+
+# Bundle the Mozilla root set into the .so. Immune to the above, but a private CA
+# will then fail to validate. Build with:
+#   --no-default-features --features tls-webpki-roots
+tls-webpki-roots = ["livekit/rustls-tls-webpki-roots"]
+
+[dependencies]
+# Pinned. 0.8.2 is the newest `livekit` on crates.io as of 2026-08.
+# Deliberately NOT `livekit-ffi` — see the README.
+livekit = { version = "=0.8.2", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+# Only for `StreamExt::next` on `NativeAudioStream`. It implements the `Stream`
+# re-exported by livekit-runtime, which under the `tokio` feature is this crate's —
+# so this is the same trait, not a second one, and it is already in the tree.
+tokio-stream = "0.1"
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.14"
+# Must track the `jni` major version libwebrtc 0.3.x builds against, otherwise
+# `initialize_android_context` will not accept our JavaVM/JObject types.
+jni = "0.21"
+
+[build-dependencies]
+csbindgen = "1.9"
+# Not gated on the target: build-dependency cfg() is evaluated against the *host*,
+# so a `[target.'cfg(target_os = "android")'.build-dependencies]` block would never
+# apply. build.rs checks CARGO_CFG_TARGET_OS itself. Must match the webrtc-sys
+# version livekit 0.8.2 resolves to, or it will look for a different libwebrtc.
+webrtc-sys-build = "=0.3.18"
